@@ -1,0 +1,15 @@
+# Analysis and tests (no GPU needed)
+numpy
+pandas
+scipy
+matplotlib
+
+# Experiments (installed by the Kaggle notebooks themselves)
+torch
+transformers
+accelerate
+bitsandbytes
+datasets
+requests
+pyyaml
+alfworld
