@@ -1,6 +1,6 @@
 # Plan First or React? Tool-Using Agents on a Compact Quantized Model
 
-Code, data and paper for the COE549 *Advanced Large Language Models* final project (Lebanese American University, Fall 2026), by **Saad Bouhamdan**. Instructor: Dr. Samer Saab Jr.
+Code and data for the COE549 *Advanced Large Language Models* final project (Lebanese American University, Fall 2026), by **Saad Bouhamdan**. Instructor: Dr. Samer Saab Jr.
 
 The project compares two ways a tool-using LLM agent can break a task into steps:
 
@@ -25,7 +25,7 @@ Both agents run on the **same compact model**, Qwen3.5-4B quantized to 4-bit NF4
 - **RQ4 (failure attribution):** rejected. The 4B model broke the tool-call format in only 2 of 400 HotpotQA runs; failures come from the workflow itself.
 - **Room scan:** when a scripted routine with no LLM first records what every place in the room contains and the Planner sees that list, ReWOO's ALFWorld success rises from 3.7% to 64.9% with still one LLM call. The collapse is therefore caused mainly by the control dependency. The remaining 14-point gap to ReAct comes from plan mistakes (skipped steps, acting in the wrong place) that ReAct fixes by observing.
 
-The full write-up is in [`paper/paper.pdf`](paper/paper.pdf).
+The full write-up is the accompanying course paper, *Plan First or React? Tool-Using Agents on a Compact Quantized Model*.
 
 ## Repository layout
 
@@ -62,7 +62,6 @@ plan-first-or-react/
 │   ├── figures.py           # rebuilds the paper's data figures
 │   ├── analyze_hotpotqa.py  # detailed HotpotQA analysis (by type, by steps, failure labels)
 │   └── analyze_oracle.py    # room-scan test: paired tests, costs, failure labels (Section IV-E)
-├── paper/                   # LaTeX source (main.tex, refs.bib, figures/) and compiled paper.pdf
 ├── requirements.txt
 └── README.md
 ```
@@ -74,15 +73,13 @@ Each result line is one run of one agent on one item, with fields such as `metho
 ```bash
 pip install -r requirements.txt
 python analysis/verify.py            # every number in the paper, from results/*.jsonl
-python analysis/figures.py           # writes paper/figures/*.pdf
+python analysis/figures.py           # writes the paper's data figures to figures/*.pdf
 python analysis/analyze_hotpotqa.py  # extra HotpotQA breakdowns
 python analysis/analyze_oracle.py    # room-scan test (Table IV)
 python tests/test_lib.py             # library tests
 python tests/test_alfworld.py
 python tests/test_oracle.py
 ```
-
-To rebuild the paper, upload `paper/` to Overleaf (pdfLaTeX, main file `main.tex`), or run `pdflatex main && bibtex main && pdflatex main && pdflatex main` inside `paper/`.
 
 ## Reproducing the experiments (Kaggle, free T4 GPU)
 

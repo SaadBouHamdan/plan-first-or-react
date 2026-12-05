@@ -1,6 +1,6 @@
 """Build the paper's data figures from the raw result files.
 
-Usage:  python analysis/figures.py   (writes PDFs to paper/figures/)
+Usage:  python analysis/figures.py   (writes PDFs to figures/)
 """
 import json
 import statistics as st
@@ -13,7 +13,8 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 D = str(ROOT / "results") + "/"
-OUT = str(ROOT / "paper" / "figures") + "/"
+OUT = str(ROOT / "figures") + "/"
+import os; os.makedirs(OUT, exist_ok=True)
 REACT, REWOO = "#2F6DB5", "#C8661F"
 INK, MUTED, GRID = "#1A1A1A", "#555555", "#DDDDDD"
 
