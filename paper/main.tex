@@ -69,7 +69,7 @@
 
 
 \begin{abstract}
-Tool-using language-model agents either decide each step after seeing the previous result, as in ReAct, or plan every tool call before seeing any result, as in ReWOO. ReWOO reported large token savings on GPT-3.5, but the evidence for both workflows comes from hosted models or controllers of at least 7--8B parameters. We re-implement both agents on one compact controller, Qwen3.5-4B quantized to 4-bit NF4 on a single free T4 GPU, with identical tools, worked examples and step limits, and compare them item by item on 200 HotpotQA questions and all 134 unseen ALFWorld games. We separate tasks by the kind of dependency between steps. On HotpotQA, where a later step only needs a \emph{value} from an earlier one (a data dependency), ReWOO uses 74\% fewer input tokens and 57\% less wall time but loses 8 points of exact match (0.26 vs.\ 0.34, McNemar $p=0.009$). The entire loss falls on bridge questions, and a one-example prompt ablation shrinks the bridge gap from 11 points ($p=0.002$) to 4 points ($p=0.36$) while keeping a 77\% token saving. On ALFWorld, where an observation decides \emph{which} action comes next (a control dependency), ReWOO uses 98\% fewer tokens but succeeds in 3.7\% of games against ReAct's 79.1\% ($p\approx 2\times10^{-29}$). Contrary to our hypothesis, the 4B model almost never broke the tool-call format (2 of 400 HotpotQA runs); failures come from the workflow itself. Planning first is a good trade when the steps are foreseeable and a bad one when the environment decides what comes next.
+Tool-using language-model agents either decide each step after seeing the previous result, as in ReAct, or plan every tool call before seeing any result, as in ReWOO. ReWOO reported large token savings on GPT-3.5, but the evidence for both workflows comes from hosted models or controllers of at least 7--8B parameters. We re-implement both agents on one compact controller, Qwen3.5-4B quantized to 4-bit NF4 on a single free T4 GPU, with identical tools, worked examples and step limits, and compare them item by item on 200 HotpotQA questions and all 134 unseen ALFWorld games. We separate tasks by the kind of dependency between steps. On HotpotQA, where a later step only needs a \emph{value} from an earlier one (a data dependency), ReWOO uses 74\% fewer input tokens and 57\% less wall time but loses 8 points of exact match (0.26 vs.\ 0.34, McNemar $p=0.009$). The entire loss falls on bridge questions, and a one-example prompt ablation shrinks the bridge gap from 11 points ($p=0.002$) to 4 points ($p=0.36$) while keeping a 77\% token saving. On ALFWorld, where an observation decides \emph{which} action comes next (a control dependency), ReWOO uses 98\% fewer tokens but succeeds in 3.7\% of games against ReAct's 79.1\% ($p\approx 2\times10^{-29}$). When a scripted scan with no LLM tells the Planner what each place in the room contains before it plans, ReWOO succeeds in 64.9\% of the same games ($p\approx 9\times10^{-24}$ against 3.7\%) with still one LLM call, so the collapse is caused mainly by the control dependency; the remaining 14-point gap to ReAct comes from plan errors that ReAct corrects by observing. Contrary to our hypothesis, the 4B model almost never broke the tool-call format (2 of 400 HotpotQA runs); failures come from the workflow itself. Planning first is a good trade when the steps are foreseeable and a bad one when the environment decides what comes next.
 \end{abstract}
 
 \begin{keywords}
@@ -92,10 +92,11 @@ This paper tests that distinction with a controlled re-implementation. Our contr
 \item \textbf{We implement} ReAct and ReWOO as two short controllers that share one 4-bit 4B model, one tool layer, the same worked examples, step limits and scoring, so that only the workflow differs.
 \item \textbf{We compare} them item by item, with paired statistics, on 200 HotpotQA questions (data dependencies) and all 134 unseen ALFWorld games (control dependencies), measuring accuracy, input tokens, LLM calls and wall time.
 \item \textbf{We isolate} the source of ReWOO's HotpotQA accuracy loss with a one-example prompt ablation on the 159 bridge questions.
+\item \textbf{We test} the dependency explanation directly by rerunning the 134 ALFWorld games with the room's contents revealed to ReWOO's Planner, which removes the control dependency while keeping everything else fixed.
 \item \textbf{We attribute} every failed run to one of five causes from its log, to test whether a small controller fails by breaking the tool-call format or because of the workflow.
 \end{itemize}
 
-Two findings stand out. On HotpotQA, ReWOO keeps its efficiency on a 4B model, with 74\% fewer input tokens and 57\% less time, and with one bridge example its accuracy gap on bridge questions is no longer significant. On ALFWorld it collapses from 79.1\% to 3.7\% success. We do not claim that these numbers hold for other model families or sizes, for plan-first agents that can replan, or for benchmarks beyond the two we study; Section~\ref{sec:discussion} lists the remaining threats to validity.
+Two findings stand out. On HotpotQA, ReWOO keeps its efficiency on a 4B model, with 74\% fewer input tokens and 57\% less time, and with one bridge example its accuracy gap on bridge questions is no longer significant. On ALFWorld it collapses from 79.1\% to 3.7\% success, and revealing the room's contents before planning brings it back to 64.9\%. We do not claim that these numbers hold for other model families or sizes, for plan-first agents that can replan, or for benchmarks beyond the two we study; Section~\ref{sec:discussion} lists the remaining threats to validity.
 
 \section{Related Work}
 \subsection{Reactive and plan-first agents}
@@ -206,7 +207,7 @@ No evaluation item is used for prompting or tuning. The HotpotQA worked examples
 \subsection{Metrics and evaluation protocol}
 We report exact match (EM) and token-level F1 against the gold answer after standard normalization; ALFWorld success; input and output tokens summed over all LLM calls; wall time and LLM time; the number of LLM calls; and one failure label per run. Because both agents answer the same items, every comparison is paired: McNemar's exact test~\cite{mcnemar1947} for correctness, the Wilcoxon signed-rank test~\cite{wilcoxon1945} for continuous measures, paired bootstrap intervals with 10{,}000 resamples~\cite{efron1979} for differences, and Wilson intervals~\cite{wilson1927} for rates. Higher is better for EM, F1 and success; lower is better for tokens, calls and time. Failure labels are assigned automatically from each run's log in a fixed order: correct; invalid call (an unparseable call and no answer); step budget exhausted; no evidence or tool error; and otherwise wrong answer. On ALFWorld a failed ReWOO run is labelled a stale plan, and we record the first action the environment rejected.
 
-The main HotpotQA run, the bridge ablation and the full ALFWorld run took 2.3, 2.4 and 3.6 hours of agent run time on one T4, about 8.3 GPU-hours in total; with setup, pilots and idle time, the study used about 14 of the 30 weekly Kaggle GPU-hours.
+The main HotpotQA run, the bridge ablation, the full ALFWorld run and the room-scan run took 2.3, 2.4, 3.6 and 0.3 hours of agent run time on one T4, about 8.6 GPU-hours in total; with setup, pilots and idle time, every session stayed within Kaggle's free weekly GPU quota.
 
 \subsection{Research questions and hypotheses}
 We fixed four questions and hypotheses before the main runs.
@@ -216,7 +217,7 @@ We fixed four questions and hypotheses before the main runs.
 \textbf{RQ4 (failure attribution):} why do runs fail? H4: malformed tool calls are a large share of failures on a small model.
 
 \subsection{Ablation plan}
-One factor is varied at a time. (i) \emph{Worked examples:} the main run gives both agents two comparison examples; the ablation replaces the second one with a bridge example, for both agents, and reruns the 159 bridge questions. This tests whether ReWOO's bridge-question loss comes from planning first itself or from never having seen a chain. (ii) \emph{Per-step generation length} (pilot): 160 versus 384 new tokens per ReAct step. (iii) \emph{Dependency type} is varied between benchmarks rather than within one, which is why we keep model, prompts and scoring identical across them.
+One factor is varied at a time. (i) \emph{Worked examples:} the main run gives both agents two comparison examples; the ablation replaces the second one with a bridge example, for both agents, and reruns the 159 bridge questions. This tests whether ReWOO's bridge-question loss comes from planning first itself or from never having seen a chain. (ii) \emph{Per-step generation length} (pilot): 160 versus 384 new tokens per ReAct step. (iii) \emph{Dependency type} is varied between benchmarks, which is why we keep model, prompts and scoring identical across them. (iv) \emph{Dependency type within ALFWorld} (room scan): before planning, a scripted routine with no LLM runs on a separate copy of the same game, goes to every receptacle, opens closed ones and records their contents with exact instance numbers. This list is added to the Planner's prompt; ReWOO then plans once and executes blindly in a fresh copy, with the model, examples, decoding and 50-action limit unchanged. ReAct is not rerun.
 
 \subsection{Pilots}
 A 10-question HotpotQA pilot exposed a per-step generation limit that truncated ReAct's thoughts; raising it from 160 to 384 tokens removed most broken calls. A 12-game ALFWorld pilot exposed an environment change: current ALFWorld renamed \texttt{put X in/on Y} to \texttt{move X to Y}, so every placement silently failed. A rejected old-style \texttt{put} is now resent in the new wording, identically for both agents. With the fix, the pilot gave 9/12 successes for ReAct and 1/12 for ReWOO; our pre-registered rule (keep the 4B model if ReAct succeeds in at least 10\% of games) was met.
@@ -317,6 +318,38 @@ Failure label & step budget: 28 & stale plan: 129 \\
 
 The failures follow directly from the control dependency. Among ReWOO's 129 failed plans, the first broken step was a \texttt{take} in 86 cases (the object was elsewhere or had a different instance number), an \texttt{open} on something that cannot be opened in 29, a \texttt{go to} a receptacle the room lacks in 13, and a \texttt{put} in one. In one representative game, ``heat some egg and put it in the garbage can,'' the plan began with \texttt{take egg 1 from fridge 1}; the fridge held apples, cups, lettuce and potatoes, and the egg was in the garbage can that the plan only visited at the end. Object locations and identifiers are revealed only by observation, which is exactly what a plan written before observing cannot use.
 
+\subsection{Removing the control dependency: the room scan}
+The contrast so far is between benchmarks. To test the dependency explanation within one benchmark, we reran ReWOO on the same 134 games with the room scan of ablation (iv). Every object's location and instance number is then known before planning, so the only unknowns left are values, not which action to take. Table~\ref{tab:oracle} gives the result. Success rose from 3.7\% to 64.9\% (87 of 134; 83 games newly won, 1 lost; McNemar $p\approx9\times10^{-24}$), while ReWOO still called the model once per game. The scan lengthened the prompt from 809 to 1{,}248 input tokens, still 97.6\% fewer than ReAct. The scan itself took 28.7 environment actions per game, which cost no model calls but would not be free in a real environment.
+
+\begin{table}[t]
+\caption{ALFWorld, 134 games paired by game: ReWOO with the room's contents given to the Planner, beside the main run. Wilson 95\% intervals; tokens are input plus output.}
+\label{tab:oracle}
+\centering
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & ReAct & ReWOO & ReWOO + scan \\
+\midrule
+Success (\%) & 79.1 & 3.7 & 64.9 \\
+\quad 95\% CI & [71.5, 85.1] & [1.6, 8.4] & [56.5, 72.5] \\
+Tokens per game & 52{,}348 & 893 & 1{,}306 \\
+LLM calls per game & 23.9 & 1.0 & 1.0 \\
+Wall time per game (s) & 87.4 & 9.3 & 7.8 \\
+\midrule
+\multicolumn{4}{@{}l}{Success by task type (games won)} \\
+Look at (18) & 6 & 0 & 5 \\
+Place (24) & 24 & 0 & 23 \\
+Clean (31) & 26 & 0 & 27 \\
+Cool (21) & 20 & 2 & 10 \\
+Heat (23) & 19 & 3 & 13 \\
+Place two (17) & 11 & 0 & 9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+ReWOO with the scan now matches ReAct on simple placement and cleaning, but stays 14.2 points below it overall (95\% paired bootstrap interval [6.0, 22.4]; ReAct won 28 games that it lost, it won 9 that ReAct lost, McNemar $p=0.003$). We labelled its 47 failures by the first broken step of each plan. None came from an unknown location. Twenty-nine came from misreading the task: 13 plans omitted the required cool, heat or clean step (for ``put a cool tomato in the microwave'' the plan simply placed the tomato), 13 look-at plans turned on the lamp without first picking up the object, and 3 used the wrong object or receptacle. Sixteen came from losing track of the plan's own state: 12 acted on a receptacle the agent was not at (\texttt{cool lettuce 1 with fridge 1} without going to the fridge, or taking a second pillow from the armchair while standing at the sofa) and 4 took a second object while holding one or put an object into a closed receptacle. Two heated food on a stove burner. ReAct makes errors of the same kinds, but it reads ``Nothing happens'' and tries again; a plan executed blindly cannot.
+
 \subsection{Sensitivity and cost robustness}
 \textbf{Prompt sensitivity.} The bridge ablation is also a sensitivity check. Changing one worked example moved ReWOO's bridge exact match by 6.3 points and ReAct's by 0.7 points, so ReWOO's accuracy depends much more on the examples than ReAct's. Its cost rose only from 1{,}280 to 1{,}474 input tokens.
 
@@ -339,8 +372,9 @@ Experiment & ReAct & ReWOO & Items \\
 HotpotQA main run & 1.63 & 0.70 & 200 \\
 Bridge ablation & 1.68 & 0.72 & 159 \\
 ALFWorld full run & 3.25 & 0.35 & 134 \\
+ALFWorld + scan & -- & 0.29 & 134 \\
 \midrule
-Total & 6.56 & 1.77 & \\
+Total & 6.56 & 2.06 & \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -398,6 +432,7 @@ ADaPT~\cite{prasad2024adapt} & GPT-3.5 & ALFWorld & success 43.3 $\rightarrow$ 7
 Cyclic graphs~\cite{gharzeddine2026cyclic} & GPT-4o-mini & ALFWorld & success 33.8 $\rightarrow$ 56.7 & tool calls, successful ep.: 12.9 $\rightarrow$ 28.7 & can revisit earlier subtasks \\
 Cyclic graphs~\cite{gharzeddine2026cyclic} & GPT-4o-mini & TextCraft & success 82.5 $\rightarrow$ 71.5 & tool calls, successful ep.: 16.0 $\rightarrow$ 22.1 & can revisit earlier subtasks \\
 This work & Qwen3.5-4B, NF4 & ALFWorld, 134 games & success 79.1 $\rightarrow$ 3.7 & LLM calls 23.9 $\rightarrow$ 1.0; tokens 51{,}915 $\rightarrow$ 809 & plans before observing \\
+This work & Qwen3.5-4B, NF4 & ALFWorld, 134 games & success 79.1 $\rightarrow$ 64.9 & LLM calls 23.9 $\rightarrow$ 1.0; tokens 51{,}915 $\rightarrow$ 1{,}248 & scans the room, then plans \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -408,7 +443,7 @@ This work & Qwen3.5-4B, NF4 & ALFWorld, 134 games & success 79.1 $\rightarrow$ 3
 
 \textbf{Plan-first agents are more prompt-sensitive.} The examples were identical for both agents, yet they mattered much more to ReWOO. ReAct can discover chaining on the fly; ReWOO must write the chain in advance in the right syntax, and a small model writes it correctly only after seeing it. A comparison that is fair between agents is therefore not automatically neutral between workflows, and plan-first agents deserve examples that cover every dependency pattern in the task.
 
-\textbf{Dependency type decides.} Data dependencies are not a fundamental obstacle for planning first: placeholders resolve them, and with a suitable example the bridge gap was no longer significant. Control dependencies are: no prompt can tell a planner what is inside a cabinet it has not opened. This matches the observation of~\cite{gharzeddine2026cyclic} that acyclic plans are brittle under partial observability, and it motivates methods that keep a plan but replan or revisit when an observation contradicts it~\cite{prasad2024adapt,erdogan2025planact,gharzeddine2026cyclic}.
+\textbf{Dependency type decides.} Data dependencies are not a fundamental obstacle for planning first: placeholders resolve them, and with a suitable example the bridge gap was no longer significant. Control dependencies are: no prompt can tell a planner what is inside a cabinet it has not opened, and once the room scan does tell it, most of the lost success returns. This matches the observation of~\cite{gharzeddine2026cyclic} that acyclic plans are brittle under partial observability, and it motivates methods that keep a plan but replan or revisit when an observation contradicts it~\cite{prasad2024adapt,erdogan2025planact,gharzeddine2026cyclic}.
 
 \textbf{Practical guidance.} Within the two settings we measured, planning first is the better trade when the lookups are known from the task statement, and reacting is required when the environment decides what comes next. We did not test hybrid agents that plan first and fall back to reactive steps on failure, so we do not claim that they combine the benefits of both; that remains a hypothesis for matched experiments.
 
@@ -418,13 +453,13 @@ This work & Qwen3.5-4B, NF4 & ALFWorld, 134 games & success 79.1 $\rightarrow$ 3
 
 \textbf{Representative failure cases.} Each workflow has a typical failure. ReAct's is persistence without progress: in 17 of its 28 failed ALFWorld games it decided the task was finished, typed ``done'', and repeated it until the 50-step budget ran out; on HotpotQA its 49 budget-exhausted runs reached the step limit without ever answering. ReWOO's is commitment without observation: in the egg example of Section~\ref{sec:results}, every later action depended on a location the plan had guessed at the start. Both failures are visible only because each run's full trace was logged.
 
-\textbf{A specific test of the dependency claim.} Our evidence for the dependency explanation is a contrast between two benchmarks plus one contrast inside HotpotQA, where comparison questions (no dependency between searches) tie and bridge questions (a data dependency) carry the whole gap. A sharper test would hold the benchmark fixed and remove the control dependency. In ALFWorld, give ReWOO's Planner the room's object locations and instance numbers from the environment's initial state before it plans. Every step's identity is then known in advance, so only data dependencies remain. If the collapse is caused by control dependencies, success should rise far above 3.7\% while ReWOO still makes a single LLM call. If success stays low, the cause is the 4B planner's plan quality instead. Running the same 134 games with and without this information, item by item, separates the two explanations.
+\textbf{What the room scan shows.} The scan separates the two explanations for ReWOO's ALFWorld collapse. If a 4B planner simply wrote poor plans, revealing the room would not have helped much; instead success rose from 3.7\% to 64.9\% with the same single model call. Most of the collapse is therefore caused by the control dependency, that is, by not knowing what observation will come back. The 14-point gap that remains is the cost of having no feedback: the plans still contain ordinary mistakes, such as skipping the cooling step or acting at the wrong place, that a reactive agent notices from the environment's reply and fixes. The scan is privileged information that a real agent would have to gather by acting, so 64.9\% is not a deployable result; it is a measurement of how much of the gap planning without observation accounts for. It also points to a practical design: explore first with cheap scripted actions, then plan once.
 
 \subsection{Threats to validity and limitations}
-\emph{Model and sample.} We use one 4B model and one greedy run per item; a second model size or family would show how general the results are. ReWOO's own improvement in the ablation ($p=0.052$) is borderline on 159 questions. \emph{Prompts.} The main HotpotQA run used two comparison-only worked examples; the ablation corrects this for the 159 bridge questions, but the 41 comparison questions were not rerun with the balanced prompt. \emph{Budgets and scoring.} The 8-step HotpotQA limit stops a quarter of ReAct runs, although raising it would only increase ReAct's cost further; exact match is strict (``Oneida'' vs.\ ``Oneida Limited''), which is why we also report F1. \emph{Timing.} We used plain Transformers without prefix caching~\cite{kwon2023vllm}, which could reduce the time cost of ReAct's repeated prompts, and fallback attention kernels inflate absolute times for both agents. \emph{Evidence.} The ablation rebuilt the Wikipedia cache live, so a few evidence texts may differ slightly from the main run, and the tool returns only the first 1{,}000 characters of a page. \emph{Scope.} The limitation we cannot remove within this project is that our ALFWorld ReWOO cannot replan: every tool is an environment action, so 3.7\% is a lower bound for plan-first agents, not a ceiling.
+\emph{Model and sample.} We use one 4B model and one greedy run per item; a second model size or family would show how general the results are. ReWOO's own improvement in the ablation ($p=0.052$) is borderline on 159 questions. \emph{Prompts.} The main HotpotQA run used two comparison-only worked examples; the ablation corrects this for the 159 bridge questions, but the 41 comparison questions were not rerun with the balanced prompt. \emph{Budgets and scoring.} The 8-step HotpotQA limit stops a quarter of ReAct runs, although raising it would only increase ReAct's cost further; exact match is strict (``Oneida'' vs.\ ``Oneida Limited''), which is why we also report F1. \emph{Timing.} We used plain Transformers without prefix caching~\cite{kwon2023vllm}, which could reduce the time cost of ReAct's repeated prompts, and fallback attention kernels inflate absolute times for both agents. \emph{Evidence.} The ablation rebuilt the Wikipedia cache live, so a few evidence texts may differ slightly from the main run, and the tool returns only the first 1{,}000 characters of a page. \emph{Room scan.} The scan test changes only ReWOO's prompt, and its 28.7 scan actions per game are not counted as cost; its failure labels were assigned by a rule we wrote after seeing the plans. \emph{Scope.} The limitation we cannot remove within this project is that our ALFWorld ReWOO cannot replan: every tool is an environment action, so 3.7\% is a lower bound for plan-first agents, not a ceiling.
 
 \section{Conclusion}
-We compared ReAct and ReWOO on one 4-bit 4B controller, holding tools, prompts and scoring fixed, on a data-dependency benchmark (HotpotQA) and a control-dependency benchmark (ALFWorld). Planning first cut input tokens by 74\% and time by 57\% on HotpotQA, where one bridge example brought ReWOO within a non-significant 4 points of ReAct on bridge questions, but on ALFWorld success fell from 79.1\% to 3.7\% despite 98\% fewer tokens. The main limitation is a single model without replanning. The next step is the oracle-observation test of Section~\ref{sec:discussion}: rerun the 134 ALFWorld games with ReWOO's Planner given the room's object locations, which isolates control dependencies as the cause of the collapse.
+We compared ReAct and ReWOO on one 4-bit 4B controller, holding tools, prompts and scoring fixed, on a data-dependency benchmark (HotpotQA) and a control-dependency benchmark (ALFWorld). Planning first cut input tokens by 74\% and time by 57\% on HotpotQA, where one bridge example brought ReWOO within a non-significant 4 points of ReAct on bridge questions, but on ALFWorld success fell from 79.1\% to 3.7\% despite 98\% fewer tokens. Revealing the room's contents before planning raised ReWOO's ALFWorld success to 64.9\% with one LLM call, which shows that the collapse comes mainly from the control dependency rather than from the small planner. The main limitations are a single model and no replanning; a natural next step is an agent that explores with cheap scripted actions, plans once, and replans only when an action fails.
 
 \section*{Acknowledgment}
 The author thanks Dr.\ Samer Saab Jr.\ for guidance in COE549. Experiments used free Kaggle GPU sessions.
@@ -483,8 +518,8 @@ Stopping & 8 steps (HotpotQA), 50 steps (ALFWorld), or \textsc{Finish} \\
 Baseline & ReAct on the same items, tools, examples and model \\
 Metrics & EM, F1, success, input/output tokens, LLM calls, wall and LLM time, failure label \\
 Runs & One greedy run per item and agent; paired tests and 95\% intervals \\
-Compute & One Kaggle T4 (16 GB); about 8.3 GPU-hours of agent run time \\
-Results & \path{results_hotpotqa.jsonl} (400 rows), \path{results_hotpotqa_bridge_ablation.jsonl} (318), \path{results_alfworld_full.jsonl} (268) \\
+Compute & One Kaggle T4 (16 GB); about 8.6 GPU-hours of agent run time \\
+Results & \path{results_hotpotqa.jsonl} (400 rows), \path{results_hotpotqa_bridge_ablation.jsonl} (318), \path{results_alfworld_full.jsonl} (268), \path{results_alfworld_oracle.jsonl} (134) \\
 Code & \url{https://github.com/SaadBouHamdan/plan-first-or-react}: agent library, ALFWorld wrapper, Kaggle notebooks, result files and analysis scripts \\
 \bottomrule
 \end{tabular}
